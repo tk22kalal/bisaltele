@@ -33,7 +33,7 @@
         .vjs-big-play-button { border-radius: 50% !important; width: 2em !important; height: 2em !important; line-height: 2em !important; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%) !important; }
         .vjs-quality-button .vjs-icon-placeholder::before { content: 'HD'; font-size: 1.5em; line-height: 1.67; }
 
-        /* Resume badge ("Continue from …" / "Start over") */
+        /* Resume badge ("Continue from …" / "Start over") — required for the feature from point 3 */
         .resume-badge {
             position: absolute;
             bottom: 80px;
@@ -81,7 +81,6 @@
     <header><marquee><div id="file-name">{{ file_name }}</div></marquee></header>
 
     <div class="container">
-        <!-- Fixed: closed the video tag properly before the source -->
         <video id="player"
             class="video-js vjs-default-skin vjs-big-play-centered"
             controls
@@ -90,19 +89,17 @@
             controlsList="nodownload"
             oncontextmenu="return false;"
             crossorigin="anonymous">
-            <!-- These links are direct Telegram media streams, not HLS playlists. -->
             <source src="{{ file_url }}" type="{{ mime_type or 'video/mp4' }}">
         </video>
     </div>
 
     <!-- Video.js core -->
     <script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
-    <!-- Quality Levels plugin (for custom menu) -->
+    <!-- Quality Levels plugin -->
     <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-quality-levels@4.1.0/dist/videojs-contrib-quality-levels.min.js"></script>
 
-    <!-- Google IMA SDK (required for VAST ads) -->
+    <!-- Google IMA SDK (only used if ENABLE_ADS is true) -->
     <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
-    <!-- Video.js IMA plugin -->
     <script src="https://cdn.jsdelivr.net/npm/videojs-ima@2/dist/videojs.ima.min.js"></script>
 
     <script>
@@ -113,15 +110,14 @@
         const isVideo = playerElement.tagName.toLowerCase() === 'video';
         let lastTapTime = 0, lastTapSide = null;
 
-        // Custom Quality Button — ES6 class extends the MenuButton component.
-        const MenuButton = videojs.getComponent('MenuButton');
-        class QualityButton extends MenuButton {
-            constructor(p, o) {
-                super(p, o);
+        // Custom Quality Button — legacy videojs.extend (from Code 2)
+        const QualityButton = videojs.extend(videojs.getComponent('MenuButton'), {
+            constructor: function(p, o) {
+                videojs.getComponent('MenuButton').call(this, p, o);
                 this.addClass('vjs-quality-button');
                 this.controlText('Quality');
-            }
-            createItems() {
+            },
+            createItems: function() {
                 const items = [];
                 const levels = this.player().qualityLevels();
                 if (!levels) return items;
@@ -140,7 +136,7 @@
                 });
                 return items;
             }
-        }
+        });
         videojs.registerComponent('QualityButton', QualityButton);
 
         // Build the ADX VAST tag with a random correlator
@@ -171,9 +167,7 @@
             try { player.ima({ adTagUrl: adTagUrl }); } catch (e) {}
         }
 
-        // Persist progress by user + lecture, not by the temporary Telegram
-        // message ID. This lets a reconnect resume without downloading old
-        // ranges and does not create another daily lecture claim.
+        // Persist progress by user + lecture
         const mediaUrl = new URL("{{ file_url }}", window.location.href);
         const progressParams = new URLSearchParams({
             access_code: mediaUrl.searchParams.get('access_code') || '',
