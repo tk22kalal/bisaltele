@@ -27,7 +27,6 @@ from biisal.utils.r2_storage import (
 
 COMMAND = 'hbatch'
 HANDLER_GROUP = -100
-
 _htmlbatch_sessions = {}  # user_id -> {'state': str, 'dest': str}
 
 
@@ -235,12 +234,14 @@ async def _run_htmlbatch(client: Client, message: Message, dest: str, first: str
                 raise ValueError("no questions found in this HTML")
 
             made = 0
+            folders_used = set()
             for item in items:
                 if not item['data']['questions']:
                     continue
                 folder = "/".join([dest] + item['subpath'])
                 saved = await r2.upload_unique(folder, item['name'], item['data'])
                 n_q = len(item['data']['questions'])
+                folders_used.add("/".join([dest] + item['subpath'][:1]))
                 add_to_manifest(manifest, folder, saved)
                 if metadata is not None:
                     add_to_metadata(metadata, folder, n_q)
@@ -248,7 +249,7 @@ async def _run_htmlbatch(client: Client, message: Message, dest: str, first: str
                 json_count += 1
                 q_total += n_q
             html_done += 1
-            report.append(f"✅ {file_name} → {made} JSON")
+            report.append(f"✅ {file_name} → {made} JSON in {', '.join(sorted(folders_used)) or dest}")
         except Exception as e:
             html_failed += 1
             logging.exception(f"hbatch failed for {file_name}")
