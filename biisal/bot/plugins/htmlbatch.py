@@ -1,3 +1,12 @@
+"""
+/hbatch plugin — converts HTML quiz files stored in a Telegram DB channel
+into JSON files in a Cloudflare R2 bucket.
+
+NOTE: The command is /hbatch (not /htmlbatch). The old name collided with
+a catch-all handler in biisal/bot/plugins/stream.py that replied
+"No valid subjects found". Both handlers run in group -100 so they run
+before any stream.py handler.
+"""
 import re
 import asyncio
 import logging
@@ -16,7 +25,30 @@ from biisal.utils.r2_storage import (
     METADATA_KEY,
 )
 
+COMMAND = 'hbatch'
+HANDLER_GROUP = -100
+
 _htmlbatch_sessions = {}  # user_id -> {'state': str, 'dest': str}
+
+
+def _admin_ids():
+    """Return ADMIN_IDS as a list of ints regardless of how it's stored in Var."""
+    raw = getattr(Var, 'ADMIN_IDS', None)
+    if raw is None:
+        return []
+    if isinstance(raw, (list, tuple, set)):
+        items = list(raw)
+    elif isinstance(raw, str):
+        items = [x.strip() for x in raw.split(',') if x.strip()]
+    else:
+        items = [raw]
+    out = []
+    for x in items:
+        try:
+            out.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    return out
 
 
 class _LinkMsg:
@@ -44,14 +76,22 @@ def _parse_fl(text: str):
     return first, last or first
 
 
+def _is_hbatch_cmd(_, __, m):
+    text = (m.text or '').strip()
+    if not text.startswith('/'):
+        return False
+    head = text.split(None, 1)[0].lower()
+    return head == f'/{COMMAND}' or head.startswith(f'/{COMMAND}@')
+
+
 _in_session = filters.create(
     lambda _, __, m: bool(m.from_user) and m.from_user.id in _htmlbatch_sessions
 )
 
 
 @StreamBot.on_message(
-    filters.private & filters.user(list(Var.ADMIN_IDS)) & filters.command('htmlbatch'),
-    group=-1,
+    filters.private & filters.user(_admin_ids()) & filters.create(_is_hbatch_cmd),
+    group=HANDLER_GROUP,
 )
 async def htmlbatch_command(client: Client, message: Message):
     missing = r2_config_missing()
@@ -60,7 +100,8 @@ async def htmlbatch_command(client: Client, message: Message):
         message.stop_propagation()
         return
 
-    arg = message.text.split(None, 1)[1] if len(message.text.split(None, 1)) > 1 else ""
+    parts = (message.text or '').split(None, 1)
+    arg = parts[1] if len(parts) > 1 else ""
     dest = _clean_dest(arg)
 
     if dest:
@@ -87,8 +128,8 @@ async def _ask_links(message: Message, dest: str):
 
 
 @StreamBot.on_message(
-    filters.private & filters.user(list(Var.ADMIN_IDS)) & filters.text & _in_session,
-    group=-1,
+    filters.private & filters.user(_admin_ids()) & filters.text & _in_session,
+    group=HANDLER_GROUP,
 )
 async def htmlbatch_conversation(client: Client, message: Message):
     user_id = message.from_user.id
@@ -96,12 +137,13 @@ async def htmlbatch_conversation(client: Client, message: Message):
 
     if text.lower() in ('/cancel', 'cancel'):
         _htmlbatch_sessions.pop(user_id, None)
-        await message.reply_text("❎ /htmlbatch cancelled.")
+        await message.reply_text("❎ /hbatch cancelled.")
         message.stop_propagation()
         return
 
     if text.startswith('/'):
         _htmlbatch_sessions.pop(user_id, None)
+        message.stop_propagation()
         return
 
     session = _htmlbatch_sessions[user_id]
@@ -135,7 +177,7 @@ async def _fetch_range(client: Client, start_id: int, end_id: int):
         try:
             msgs = await get_messages(client, ids)
         except Exception as e:
-            logging.warning(f"htmlbatch get_messages failed for {ids[0]}-{ids[-1]}: {e}")
+            logging.warning(f"hbatch get_messages failed for {ids[0]}-{ids[-1]}: {e}")
             continue
         for msg in msgs:
             yield msg
@@ -209,7 +251,7 @@ async def _run_htmlbatch(client: Client, message: Message, dest: str, first: str
             report.append(f"✅ {file_name} → {made} JSON")
         except Exception as e:
             html_failed += 1
-            logging.exception(f"htmlbatch failed for {file_name}")
+            logging.exception(f"hbatch failed for {file_name}")
             report.append(f"❌ {file_name}: {type(e).__name__}: {e}")
 
     try:
@@ -221,7 +263,7 @@ async def _run_htmlbatch(client: Client, message: Message, dest: str, first: str
         report.append(f"⚠️ Files uploaded but site index update failed: {type(e).__name__}: {e}")
 
     summary = (
-        f"🏁 /htmlbatch finished\n"
+        f"🏁 /hbatch finished\n"
         f"📂 Folder: `{dest}`\n"
         f"✅ HTML converted: {html_done} | ❌ failed: {html_failed}\n"
         f"📄 JSON files uploaded: {json_count}\n"
