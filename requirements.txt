@@ -16,3 +16,4 @@ Flask
 gunicorn
 ffmpeg
 pytz
+boto3
