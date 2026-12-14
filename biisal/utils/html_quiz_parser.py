@@ -25,14 +25,27 @@ def _clean_solution(html: str) -> str:
         html = html[:len(html) - len(tail) + m.start()].rstrip()
 
 
-def _grab_js_array(html: str, pattern: str):
-    m = re.search(pattern + r'\s*=\s*(?=\[)', html)
+def _grab_js_value(html: str, pattern: str):
+    m = re.search(pattern + r'\s*=\s*(?=[\[{])', html)
     if not m:
         return None
     try:
         return _DECODER.raw_decode(html, m.end())[0]
     except ValueError:
         return None
+
+
+def _tree_paths(node, out=None):
+    """Map test id -> folder path list from FOLDER_TREE."""
+    out = {} if out is None else out
+    if not isinstance(node, dict):
+        return out
+    for t in node.get('tests') or []:
+        if t.get('id'):
+            out[t['id']] = t.get('path') or node.get('path') or []
+    for f in node.get('folders') or []:
+        _tree_paths(f, out)
+    return out
 
 
 def safe_name(name: str) -> str:
@@ -45,6 +58,7 @@ def safe_name(name: str) -> str:
 
 def folder_name(part: str) -> str:
     part = re.sub(r'[_\-]+', ' ', _clean(part))
+    part = re.sub(r'[<>:"/\\|?*#%]', '', part)
     return re.sub(r'\s+', ' ', part).strip()
 
 
@@ -85,18 +99,26 @@ def build_quiz_json(title: str, raw_questions: list):
 
 
 def parse_html(html: str, html_file_name: str):
-    """Return list of {'subpath': [folders], 'name': file_stem, 'data': dict, 'skipped': int}."""
-    tests = _grab_js_array(html, r'const\s+TESTS_LIST')
+    """Return list of {'subpath': [folders], 'name': file_stem, 'data': dict, 'skipped': int}.
+
+    Multi-test HTML -> <HTML name>/<its folders>/<test>.json
+    Single-test HTML or direct questions -> <HTML name>.json
+    """
+    tests = _grab_js_value(html, r'const\s+TESTS_LIST')
     results = []
-    if tests:
-        single = len(tests) == 1
+
+    if tests and len(tests) > 1:
+        html_folder = folder_name(html_file_name) or 'untitled'
+        tree_paths = _tree_paths(_grab_js_value(html, r'const\s+FOLDER_TREE'))
         for t in tests:
-            stem = safe_name(html_file_name) if single else safe_name(t.get('title') or t.get('id'))
-            subpath = [] if single else [folder_name(p) for p in (t.get('path') or []) if folder_name(p)]
+            stem = safe_name(t.get('title') or t.get('id'))
+            raw_path = t.get('path') or tree_paths.get(t.get('id')) or []
+            subpath = [html_folder] + [folder_name(str(p)) for p in raw_path if folder_name(str(p))]
             data, skipped = build_quiz_json(stem, t.get('questions'))
             results.append({'subpath': subpath, 'name': stem, 'data': data, 'skipped': skipped})
         return results
-    questions = _grab_js_array(html, r'(?:const|let|var)?\s*questions')
+
+    questions = tests[0].get('questions') if tests else _grab_js_value(html, r'(?:const|let|var)?\s*questions')
     if questions:
         stem = safe_name(html_file_name)
         data, skipped = build_quiz_json(stem, questions)
