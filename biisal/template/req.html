@@ -3177,8 +3177,8 @@ media-container {
 
         // Fullscreen fallback when the browser hides the Fullscreen API (iOS Safari, some WebViews)
         customElements.whenDefined('video-player').then(() => {
-        const btn = document.querySelector('media-controls .media-button--fullscreen');
-        const video = document.querySelector('video-player video');
+          const btn = document.querySelector('media-controls .media-button--fullscreen');
+          const video = document.querySelector('video-player video');
           const box = document.querySelector('media-container');
           if (!btn || !video || !box) return;
         
