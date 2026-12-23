@@ -2251,6 +2251,12 @@ media-container {
   scale: 1.35;
 }
 
+/* Always show the fullscreen button (JS falls back to native video fullscreen) */
+.media-minimal-skin .media-button--fullscreen[data-availability="unavailable"],
+.media-minimal-skin .media-button--fullscreen[data-availability="unsupported"] {
+  display: grid !important;
+}
+/* Speed button in the control bar */
 /* Speed button in the control bar */
 .media-minimal-skin .yt-speed-btn {
   position: relative;
@@ -2634,7 +2640,7 @@ media-container {
                                     <media-icon name="speed" family="minimal" class="media-icon"></media-icon>
                                     <span class="yt-speed-btn__label" id="ytSpeedBtnLabel" data-testid="speed-button-label"></span>
                                 </button>
-                                <button commandfor="settings-menu" aria-label="Settings" class="media-button media-button--subtle media-button--icon media-button--settings">
+                                
                                     <media-icon name="gear" family="minimal" class="media-icon media-icon--settings"></media-icon>
                                 </button>
                                 <media-menu id="settings-menu" side="top" align="center" class="media-popover media-menu media-menu--settings">
@@ -3169,6 +3175,66 @@ media-container {
             });
         })();
 
+        // Fullscreen fallback when the browser hides the Fullscreen API (iOS Safari, some WebViews)
+        customElements.whenDefined('video-player').then(() => {
+        const btn = document.querySelector('media-controls .media-button--fullscreen');
+        const video = document.querySelector('video-player video');
+          const box = document.querySelector('media-container');
+          if (!btn || !video || !box) return;
+        
+          btn.addEventListener('click', (e) => {
+            if (btn.getAttribute('data-availability') === 'available') return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+            if (fsEl) {
+              (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+              return;
+            }
+
+            const lock = () => {
+              try { screen.orientation.lock('landscape').catch(() => {}); } catch (_) {}
+            };
+
+            if (box.requestFullscreen) {
+              box.requestFullscreen().then(lock).catch(() => video.webkitEnterFullscreen && video.webkitEnterFullscreen());
+            } else if (box.webkitRequestFullscreen) {
+              box.webkitRequestFullscreen();
+              lock();
+            } else if (video.webkitEnterFullscreen) {
+              video.webkitEnterFullscreen();
+            }
+          }, true);
+        });
+
+        // Tell the embedding NextPulse page when the lecture is ~finished (used for ratings)
+        customElements.whenDefined('video-player').then(() => {
+          const video = document.querySelector('video-player video');
+          if (!video || window.parent === window) return;
+
+          const sent = {};
+          function notify(reason) {
+            if (sent[reason]) return;
+            sent[reason] = true;
+            const d = Number(video.duration) || 0;
+            try {
+              window.parent.postMessage({
+                type: 'nextpulse:lecture-complete',
+                reason: reason,
+                percent: d ? Math.round((video.currentTime / d) * 100) : 100
+              }, '*');
+            } catch (_) {}
+          }
+
+          video.addEventListener('timeupdate', () => {
+            const d = Number(video.duration);
+            if (Number.isFinite(d) && d > 0 && video.currentTime / d >= 0.9) notify('90_percent');
+          });
+          video.addEventListener('ended', () => notify('ended'));
+        });
+
+        // Fallback: hide loader after 8 seconds if player not ready
         // Fallback: hide loader after 8 seconds if player not ready
         setTimeout(() => {
             if (!loader.classList.contains('hidden')) {
