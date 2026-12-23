@@ -460,7 +460,8 @@
             const loading     = document.querySelector('.loading');
             const statusMsg   = document.getElementById('statusMessage');
             const loadingText = document.getElementById('loadingText');
-            const playerType  = isAndroid ? 'videojs' : 'plyr';
+            // Android and iOS both use the YouTube-style req.html player.
+            const playerType = 'plyr';
             const playerNames = { direct: 'Direct', mx: 'MX Player', vlc: 'VLC', infuse: 'Infuse' };
 
             buttons.forEach(b => b.disabled = true);
