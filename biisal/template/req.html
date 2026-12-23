@@ -87,12 +87,18 @@
         }
         .loading.hidden { opacity: 0; pointer-events: none; }
         
-        .spinner {
-            width: 50px; height: 50px;
-            border: 3px solid rgba(255,255,255,0.1);
-            border-top: 3px solid var(--primary-color);
+        /* YouTube-style white ring spinner (page loader + in-player buffering) */
+        .spinner, .yt-spinner {
+            width: 56px; height: 56px;
+            border: 3px solid rgba(255,255,255,0.95);
+            border-top-color: transparent;
             border-radius: 50%;
-            animation: spin 1s linear infinite;
+            animation: spin 0.9s linear infinite;
+        }
+        @media (min-width: 768px) {
+            .spinner, .yt-spinner {
+                width: 64px; height: 64px; border-width: 4px;
+            }
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -2145,6 +2151,368 @@ media-container {
     opacity: 1;
 }
 
+/* ==========================================================================
+   YouTube-style overrides
+   ========================================================================== */
+
+/* Large centre play/pause */
+.media-minimal-skin .center-play-button {
+  --media-icon-size: 40px;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: none;
+  transition: opacity 0.2s ease, transform 0.15s ease, background-color 0.15s ease;
+}
+
+.media-minimal-skin .center-play-button:hover {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.media-minimal-skin .center-play-button:active {
+  transform: translate(-50%, -50%) scale(0.9);
+}
+
+.media-minimal-skin .center-play-button .media-icon {
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.5));
+}
+
+.media-minimal-skin .center-play-button .media-icon svg {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+@container media-root (width > 42rem) {
+  .media-minimal-skin .center-play-button {
+    --media-icon-size: 48px;
+    width: 88px;
+    height: 88px;
+  }
+}
+
+/* Hide the centre button while buffering (spinner takes its place) */
+.media-buffering-indicator[data-visible] ~ .center-play-button {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* YouTube-like dim over the whole frame while controls are shown */
+.media-minimal-skin .media-overlay {
+  background-image: linear-gradient(to top, rgba(0,0,0,.75), rgba(0,0,0,.35) 7rem, rgba(0,0,0,.3));
+}
+
+/* Buffering: white ring, slight dim (no blur); solid black before first frame */
+.media-minimal-skin .media-buffering-indicator[data-visible] ~ .media-overlay {
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: none;
+}
+
+.media-minimal-skin.yt-prestart .media-buffering-indicator[data-visible] {
+  background: #000;
+}
+
+/* Red YouTube progress bar */
+.media-minimal-skin media-time-slider.media-slider .media-slider__track {
+  height: 3px;
+  background-color: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+  transition: height 0.12s ease-out;
+}
+
+.media-minimal-skin media-time-slider.media-slider .media-slider__buffer {
+  background-color: rgba(255, 255, 255, 0.38);
+}
+
+.media-minimal-skin media-time-slider.media-slider .media-slider__fill {
+  background-color: #ff0000;
+}
+
+.media-minimal-skin media-time-slider.media-slider .media-slider__thumb {
+  width: 13px;
+  height: 13px;
+  background-color: #ff0000;
+  box-shadow: none;
+  opacity: 1;
+  scale: 1;
+  transition-property: scale, outline-offset;
+}
+
+.media-minimal-skin media-time-slider.media-slider:hover .media-slider__track,
+.media-minimal-skin media-time-slider.media-slider[data-dragging] .media-slider__track {
+  height: 5px;
+}
+
+.media-minimal-skin media-time-slider.media-slider[data-dragging] .media-slider__thumb {
+  scale: 1.35;
+}
+
+/* Speed button in the control bar */
+.media-minimal-skin .yt-speed-btn {
+  position: relative;
+  color: inherit;
+}
+
+.media-minimal-skin .yt-speed-btn__label {
+  position: absolute;
+  right: -2px;
+  bottom: 0;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Playback speed sheet */
+.yt-speed-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  visibility: hidden;
+  pointer-events: none;
+  font-family: Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: #fff;
+  transition: visibility 0s linear 0.25s;
+}
+
+.yt-speed-sheet.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.yt-speed-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.yt-speed-sheet.is-open .yt-speed-sheet__backdrop {
+  opacity: 1;
+}
+
+.yt-speed-sheet__panel {
+  position: relative;
+  width: min(100% - 16px, 560px);
+  margin-bottom: max(8px, env(safe-area-inset-bottom));
+  padding: 10px 16px 18px;
+  background: #212121;
+  border-radius: 18px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  transform: translateY(110%);
+  transition: transform 0.28s cubic-bezier(.2, .8, .2, 1);
+}
+
+.yt-speed-sheet.is-open .yt-speed-sheet__panel {
+  transform: translateY(0);
+}
+
+.yt-speed-sheet__handle {
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 14px;
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+}
+
+.yt-speed-sheet__value {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 10px;
+}
+
+.yt-speed-sheet__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.yt-speed-step {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #3a3a3a;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.yt-speed-step:hover {
+  background: #4a4a4a;
+}
+
+.yt-speed-step:active {
+  transform: scale(0.9);
+}
+
+.yt-speed-step svg {
+  width: 22px;
+  height: 22px;
+}
+
+.yt-speed-range {
+  --pct: 20%;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.yt-speed-range:focus {
+  outline: none;
+}
+
+.yt-speed-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #fff 0 var(--pct), rgba(255,255,255,.25) var(--pct) 100%);
+}
+
+.yt-speed-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7.5px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.12s ease;
+}
+
+.yt-speed-range:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.yt-speed-range::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255,255,255,.25);
+}
+
+.yt-speed-range::-moz-range-progress {
+  height: 3px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.yt-speed-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.yt-speed-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.yt-speed-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.yt-speed-chip {
+  width: 100%;
+  height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: #3a3a3a;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.yt-speed-chip:hover {
+  background: #4a4a4a;
+}
+
+.yt-speed-chip:active {
+  transform: scale(0.94);
+}
+
+.yt-speed-chip.is-active {
+  background: #f1f1f1;
+  color: #0f0f0f;
+}
+
+.yt-speed-preset__hint {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  min-height: 14px;
+}
+
+@media (max-width: 360px) {
+  .yt-speed-sheet__panel {
+    padding: 8px 12px 14px;
+  }
+  .yt-speed-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 6px;
+  }
+  .yt-speed-step {
+    width: 42px;
+    height: 42px;
+  }
+  .yt-speed-chip {
+    height: 36px;
+    font-size: 14px;
+  }
+}
+
+@media (max-height: 420px) {
+  .yt-speed-sheet__panel {
+    padding: 6px 14px 10px;
+  }
+  .yt-speed-sheet__handle {
+    margin-bottom: 6px;
+  }
+  .yt-speed-sheet__value {
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .yt-speed-presets {
+    margin-top: 8px;
+  }
+  .yt-speed-chip {
+    height: 34px;
+  }
+}
+
     </style>
 </head>
 <body>
@@ -2159,13 +2527,13 @@ media-container {
         <div class="player-wrapper">
             <!-- Modern video-player custom element -->
             <video-player>
-                <media-container class="media-minimal-skin media-minimal-skin--video">
+                <media-container class="media-minimal-skin media-minimal-skin--video yt-prestart">
                     <!-- Video element (source will be set by JS) -->
                     <video playsinline preload="metadata"></video>
 
                     <!-- Buffering indicator -->
-                    <media-buffering-indicator class="media-buffering-indicator">
-                        <media-icon name="spinner" family="minimal" class="media-icon"></media-icon>
+                    <media-buffering-indicator class="media-buffering-indicator" data-testid="buffering-indicator">
+                        <div class="yt-spinner" aria-hidden="true"></div>
                     </media-buffering-indicator>
 
                     <!-- Error dialog -->
@@ -2262,6 +2630,10 @@ media-container {
                                     </media-volume-slider>
                                 </media-popover>
 
+                                <button type="button" id="ytSpeedBtn" aria-label="Playback speed" aria-haspopup="dialog" data-testid="speed-button" class="media-button media-button--subtle media-button--icon yt-speed-btn">
+                                    <media-icon name="speed" family="minimal" class="media-icon"></media-icon>
+                                    <span class="yt-speed-btn__label" id="ytSpeedBtnLabel" data-testid="speed-button-label"></span>
+                                </button>
                                 <button commandfor="settings-menu" aria-label="Settings" class="media-button media-button--subtle media-button--icon media-button--settings">
                                     <media-icon name="gear" family="minimal" class="media-icon media-icon--settings"></media-icon>
                                 </button>
@@ -2419,6 +2791,13 @@ media-container {
                         </media-tooltip-group>
                     </media-controls>
 
+                    <!-- Large centre play/pause (YouTube style) -->
+                    <media-play-button class="media-button center-play-button" data-testid="center-play-button">
+                        <media-icon name="restart" family="minimal" class="media-icon media-icon--restart"></media-icon>
+                        <media-icon name="play" family="minimal" class="media-icon media-icon--play"></media-icon>
+                        <media-icon name="pause" family="minimal" class="media-icon media-icon--pause"></media-icon>
+                    </media-play-button>
+
                     <div class="media-overlay"></div>
                     
 
@@ -2485,6 +2864,25 @@ media-container {
                     </div>
                 </media-container>
             </video-player>
+        </div>
+    </div>
+
+    <!-- YouTube-style playback speed sheet -->
+    <div class="yt-speed-sheet" id="ytSpeedSheet" data-interactive data-testid="speed-panel" aria-hidden="true">
+        <div class="yt-speed-sheet__backdrop" data-speed-close data-testid="speed-panel-backdrop"></div>
+        <div class="yt-speed-sheet__panel" role="dialog" aria-label="Playback speed">
+            <div class="yt-speed-sheet__handle"></div>
+            <div class="yt-speed-sheet__value" id="ytSpeedValue" data-testid="speed-panel-value">1.00x</div>
+            <div class="yt-speed-sheet__row">
+                <button type="button" class="yt-speed-step" id="ytSpeedMinus" aria-label="Decrease speed" data-testid="speed-minus-button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+                </button>
+                <input type="range" class="yt-speed-range" id="ytSpeedRange" min="0.25" max="4" step="0.05" value="1" aria-label="Playback speed" data-testid="speed-slider">
+                <button type="button" class="yt-speed-step" id="ytSpeedPlus" aria-label="Increase speed" data-testid="speed-plus-button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+                </button>
+            </div>
+            <div class="yt-speed-presets" id="ytSpeedPresets"></div>
         </div>
     </div>
 
@@ -2674,6 +3072,102 @@ media-container {
                 }
             }
         });
+
+        // Solid black buffering screen until the first frame actually plays
+        customElements.whenDefined('video-player').then(() => {
+            const video = document.querySelector('video-player video');
+            const skin = document.querySelector('media-container.media-minimal-skin');
+            if (!video || !skin) return;
+            video.addEventListener('playing', () => skin.classList.remove('yt-prestart'), { once: true });
+        });
+
+        // YouTube-style playback speed sheet (works alongside Settings > Speed)
+        (function initSpeedSheet() {
+            const MIN = 0.25, MAX = 4, STEP = 0.05;
+            const PRESETS = [1, 1.25, 1.5, 1.75, 2, 3];
+            const sheet = document.getElementById('ytSpeedSheet');
+            const range = document.getElementById('ytSpeedRange');
+            const valueEl = document.getElementById('ytSpeedValue');
+            const btnLabel = document.getElementById('ytSpeedBtnLabel');
+            const presetsEl = document.getElementById('ytSpeedPresets');
+            const getVideo = () => document.querySelector('video-player video') || document.querySelector('video');
+            const clamp = (r) => Math.min(MAX, Math.max(MIN, Math.round(r * 100) / 100));
+            const fmt = (r) => (Number.isInteger(r) ? r.toFixed(1) : String(r));
+
+            PRESETS.forEach((r) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'yt-speed-preset';
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'yt-speed-chip';
+                chip.dataset.rate = String(r);
+                chip.dataset.testid = 'speed-preset-' + fmt(r);
+                chip.textContent = fmt(r);
+                chip.addEventListener('click', () => setRate(r));
+                const hint = document.createElement('span');
+                hint.className = 'yt-speed-preset__hint';
+                hint.textContent = r === 1 ? 'Normal' : '';
+                wrap.append(chip, hint);
+                presetsEl.appendChild(wrap);
+            });
+
+            function render(rate) {
+                const r = clamp(rate || 1);
+                valueEl.textContent = r.toFixed(2) + 'x';
+                range.value = String(r);
+                range.style.setProperty('--pct', ((r - MIN) / (MAX - MIN)) * 100 + '%');
+                btnLabel.textContent = r === 1 ? '' : (Math.round(r * 100) / 100) + 'x';
+                presetsEl.querySelectorAll('.yt-speed-chip').forEach((c) => {
+                    c.classList.toggle('is-active', Math.abs(Number(c.dataset.rate) - r) < 0.001);
+                });
+            }
+
+            function setRate(rate) {
+                const r = clamp(rate);
+                const v = getVideo();
+                if (v) v.playbackRate = r;
+                render(r);
+            }
+
+            function open() {
+                const fs = document.fullscreenElement || document.webkitFullscreenElement;
+                const host = fs && fs.tagName !== 'VIDEO' ? fs : document.body;
+                if (sheet.parentNode !== host) host.appendChild(sheet);
+                const v = getVideo();
+                render(v ? v.playbackRate : 1);
+                sheet.classList.add('is-open');
+                sheet.setAttribute('aria-hidden', 'false');
+            }
+
+            function close() {
+                sheet.classList.remove('is-open');
+                sheet.setAttribute('aria-hidden', 'true');
+            }
+
+            document.getElementById('ytSpeedBtn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                sheet.classList.contains('is-open') ? close() : open();
+            });
+            sheet.querySelector('[data-speed-close]').addEventListener('click', close);
+            document.getElementById('ytSpeedMinus').addEventListener('click', () => setRate(Math.round((Number(range.value) - STEP) * 20) / 20));
+            document.getElementById('ytSpeedPlus').addEventListener('click', () => setRate(Math.round((Number(range.value) + STEP) * 20) / 20));
+            range.addEventListener('input', () => setRate(Number(range.value)));
+            ['pointerdown', 'pointerup', 'click', 'dblclick', 'keydown'].forEach((t) => sheet.addEventListener(t, (e) => {
+                if (t === 'keydown' && e.key === 'Escape') close();
+                e.stopPropagation();
+            }));
+
+            const onFsChange = () => { if (sheet.classList.contains('is-open')) open(); };
+            document.addEventListener('fullscreenchange', onFsChange);
+            document.addEventListener('webkitfullscreenchange', onFsChange);
+
+            customElements.whenDefined('video-player').then(() => {
+                const v = getVideo();
+                if (!v) return;
+                v.addEventListener('ratechange', () => render(v.playbackRate));
+                render(v.playbackRate);
+            });
+        })();
 
         // Fallback: hide loader after 8 seconds if player not ready
         setTimeout(() => {
